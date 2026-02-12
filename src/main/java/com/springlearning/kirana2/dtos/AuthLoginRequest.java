@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Size;
 
 public class AuthLoginRequest {
 
+    //Sending username and password instead of userID
+
     @NotBlank
     @Size(max = 100)
     private String username;
