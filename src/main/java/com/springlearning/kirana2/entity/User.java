@@ -29,6 +29,9 @@ public class User {
     @Column(name = "role", nullable = false, length = 30)
     private RoleType role;
 
+    @Column(name = "password_hash", nullable = false, length = 100)
+    private String passwordHash;
+
     @Column(name = "phone_number", nullable = false, length = 15)
     private String phoneNumber;
 
@@ -50,13 +53,18 @@ public class User {
     protected User() {
     }
 
-    public User(String userName, RoleType role, String phoneNumber) {
+    public User(String userName, RoleType role, String passwordHash, String phoneNumber) {
         this.userName = userName;
         this.role = role;
+        this.passwordHash = passwordHash;
         this.phoneNumber = phoneNumber;
     }
 
     public void updateBalance(BigDecimal newBalance) {
         this.balance = newBalance;
+    }
+
+    public void updatePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 }

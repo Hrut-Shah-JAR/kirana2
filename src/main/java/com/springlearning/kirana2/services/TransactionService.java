@@ -19,6 +19,8 @@ import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,8 +38,12 @@ public class TransactionService {
     private final ExchangeRateService exchangeRateService;
 
     public Page<TransactionResponse> getTransactions(Pageable pageable) {
-        return transactionRepository.findAll(pageable)
-                .map(this::toResponse);
+        if (hasRole("CUSTOMER")) {
+            User currentUser = getCurrentUser();
+            return transactionRepository.findByUserForeignId(currentUser.getUserId(), pageable)
+                    .map(this::toResponse);
+        }
+        return transactionRepository.findAll(pageable).map(this::toResponse);
     }
 
     private TransactionResponse toResponse(Transaction entity) {
@@ -176,16 +182,19 @@ public class TransactionService {
     }
 
     public Page<TransactionItemResponse> getTransactionItems(String transactionId, Pageable pageable) {
-        if (!transactionRepository.existsById(transactionId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found: " + transactionId);
-        }
-        return transactionItemRepository.findByTransactionForeignId(transactionId)
-                .stream()
-                .map(this::toItemResponse)
-                .collect(java.util.stream.Collectors.collectingAndThen(
-                        java.util.stream.Collectors.toList(),
-                        list -> new org.springframework.data.domain.PageImpl<>(list, pageable, list.size())
+        Transaction transaction = transactionRepository.findById(transactionId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Transaction not found: " + transactionId
                 ));
+        if (hasRole("CUSTOMER")) {
+            User currentUser = getCurrentUser();
+            if (!transaction.getUserForeignId().equals(currentUser.getUserId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
+        return transactionItemRepository.findByTransactionForeignId(transactionId, pageable)
+                .map(this::toItemResponse);
     }
 
     private void adjustInventoryForRefund(TransactionType originalType, Product product, java.math.BigDecimal quantity) {
@@ -225,5 +234,28 @@ public class TransactionService {
                 entity.getQuantity(),
                 entity.getUnitPriceAtSale()
         );
+    }
+
+    private boolean hasRole(String role) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getAuthorities() == null) {
+            return false;
+        }
+        String authority = "ROLE_" + role;
+        return authentication.getAuthorities().stream()
+                .anyMatch(granted -> authority.equals(granted.getAuthority()));
+    }
+
+    private User getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        String username = authentication.getName();
+        return userRepository.findByUserName(username)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authenticated user not found"
+                ));
     }
 }

@@ -9,6 +9,7 @@ import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import com.springlearning.kirana2.repository.UserRepository;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public Page<UserResponse> getUsers(Pageable pageable) {
         return userRepository.findAll(pageable)
@@ -52,7 +54,13 @@ public class UserService {
                     "User name already exists: " + request.getUsername()
             );
         }
-        User entity = new User(request.getUsername(), request.getRole(), request.getPhoneNumber());
+        String passwordHash = passwordEncoder.encode(request.getPassword());
+        User entity = new User(
+                request.getUsername(),
+                request.getRole(),
+                passwordHash,
+                request.getPhoneNumber()
+        );
 
         User saved = userRepository.save(entity);
         return toResponse(saved);
